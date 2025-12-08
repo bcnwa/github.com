@@ -1,0 +1,201 @@
+---
+title: "Untitled"
+output: html_document
+date: "2025-12-07"
+---
+
+```{r setup, include=FALSE}
+knitr::opts_chunk$set(echo = TRUE)
+```
+
+```{r}
+library(haven)#read SPSS.sav files
+library(tidyverse)#data wrangling and plotting
+library(car)# VIF,diagnostics
+library(lmtest)#model tests
+library(psych)#correlations
+library(broom)#to tidy regression output
+```
+
+
+```{r}
+data<-read_sav("C:\\Users\\Data_Guru\\Downloads\\1M Regression 1.sav\\1M Regression 1.sav")
+data<-data[,1:6]
+head(data)
+```
+
+#checking structure
+```{r}
+glimpse(data)
+summary(data)
+skimr::skim(data)
+```
+
+#to ensure all the variables are numeric and are continous
+
+```{r}
+data<-data %>% mutate(across(c(injury,grip,quads,abdoms,arms,gluts),as.numeric))
+```
+
+#EDA and Assumptions 
+# for Non-zero tolerance
+#for multicolinearity
+
+```{r}
+psych::describe(data%>% select(injury,grip,quads,abdoms,arms,gluts))
+
+#the use of sapply to apply a function across variables
+#to also check for SD as a requirment for non-zero variance 
+
+sapply(data%>%select(injury,grip,quads,abdoms,arms,gluts),sd,na.rm=T)
+```
+
+#correlation matrix using person
+```{r}
+cor_mat<-cor(data%>%select(injury,grip,quads,abdoms,arms,gluts),
+             use = "pairwise.complete.obs",method = "pearson")
+ round(cor_mat,3)
+ 
+#check its significance on p values
+ test_correl<-psych::corr.test(data%>%select(injury,grip,quads,abdoms,arms,gluts),use = "pairwise",method = "pearson",adjust = "none")
+ 
+ #checking for correlations
+ test_correl$r
+ #checking for p values
+ test_correl$p
+```
+
+#to visualize correlation to indicate numbers and symbols or shapes
+```{r}
+
+corrplot::corrplot(cor_mat,
+                   method = "number",type = "upper",tl.col = "black")
+
+
+corrplot::corrplot(cor_mat,
+                   method = "circle",type = "upper",tl.col = "black")
+```
+
+#model fit for multivariate regression
+```{r}
+model<-lm(injury~gluts+arms+abdoms+quads+grip, data = data)
+
+broom::glance(model)
+broom::tidy(model,conf.int=T)
+```
+
+#check for multicollinearity
+```{r}
+car::vif(model)
+performance::check_collinearity(model)
+mean(car::vif(model))
+```
+```{r}
+
+#to show the augmented columns from the model
+augmented <- augment(model) 
+head(augmented)
+```
+```{r}
+cooks <- cooks.distance(model)
+plot(cooks, type="h", main="Cook's Distance")
+abline(h = 4/length(cooks), col="red", lty=2)
+```
+#identitfy influential obesrvation   
+```{r}
+threshold <- 4 / length(cooks)
+
+# Find which observations exceed threshold
+influential <- which(cooks > threshold)
+influential
+
+
+```
+
+#lets map them back the variables used in model
+```{r}
+# Show the actual data for those influential cases
+data[influential, c("injury", "gluts", "arms", "abdoms", "quads", "grip")]
+```
+
+#combine them to a table 
+```{r}
+library(dplyr)
+
+data_with_cooks <- augmented %>%
+  mutate(CooksD = cooks)
+
+# Filter only influential rows
+data_with_cooks %>%
+  filter(CooksD > threshold) %>%
+  select(injury, gluts, arms, abdoms, quads, grip, CooksD)
+```
+
+
+
+#Residual diagnostics and assumptions
+```{r}
+data_diag <- augmented %>%
+  mutate(
+    .fitted = fitted(model),
+    .resid  = resid(model),
+    zpred   = as.numeric(scale(.fitted)),
+    zresid  = as.numeric(scale(.resid))
+  )
+
+head(data_diag)
+
+#plot 
+ggplot(data_diag,aes(x=zpred,zresid))+geom_point(alpha=0.7)+geom_hline(yintercept = 0,linetype="dashed")+geom_smooth(method="loess",se=F,color="red")+labs(title = "Homoscedasticity check: ZRESID vs ZPRED",x="standardized predicted (ZPRED)",y="Standardized residuals (ZRESID)"  )
+```
+
+
+
+```{r}
+# Histogram
+ggplot(data_diag, aes(x = .resid)) +
+  geom_histogram(bins = 30, color = "white") +
+  labs(title = "Histogram of residuals")
+
+# Q–Q plot
+ggplot(data_diag, aes(sample = .resid)) +
+  stat_qq() + stat_qq_line(color = "red") +
+  labs(title = "Q–Q plot of residuals")
+
+```
+
+#predictor importance and model reporting
+```{r}
+
+data_scaled<-data %>% mutate(across(everything(),scale))
+
+model_beta<-lm(injury~gluts+arms+abdoms+quads+grip, data = data_scaled)
+broom::tidy(model_beta,conf.int=T)
+```
+
+
+```{r}
+performance::model_performance(model)
+
+```
+
+
+```{r}
+
+```
+
+
+```{r}
+
+```
+
+
+```{r}
+
+```
+
+
+```{r}
+
+```
+
